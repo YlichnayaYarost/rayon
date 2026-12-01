@@ -4,10 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Район</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Neucha&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Neucha&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* VOICE: дворова гра з навмисно кринжовою рисовкою, як соцігри 2010-х
    IDEA: хата як головний екран, усе інше — картонні вікна поверх неї
@@ -412,7 +410,36 @@ const DOCK=[['bag','Рюкзак','M10 14h20l2 22H8z M14 14a6 6 0 0 1 12 0'],['p
 
 /* ===== Сервер (Supabase) ===== */
 const SB_URL='https://flzlywelqwoxueasfpfc.supabase.co',SB_KEY='sb_publishable_bMzir6Sg6yUMQ9dP00Tiqg_HRB724dr';
-const TGW=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;
+
+/* Мінімальний клієнт Supabase без сторонніх CDN */
+function sbClient(url,key){const LS='rayon_sb';let ses=null;try{ses=JSON.parse(localStorage.getItem(LS))}catch(e){}
+  const keep=d=>{ses=d&&d.access_token?{access_token:d.access_token,refresh_token:d.refresh_token,expires_at:d.expires_at||(Date.now()/1000+(d.expires_in||3600)),user:d.user}:null;try{localStorage.setItem(LS,JSON.stringify(ses))}catch(e){}return ses};
+  const req=async(path,opt={})=>{const h=Object.assign({apikey:key,'Content-Type':'application/json',Authorization:'Bearer '+(ses?ses.access_token:key)},opt.headers||{});
+    const r=await fetch(url+path,{method:opt.method||'GET',headers:h,body:opt.body===undefined?undefined:JSON.stringify(opt.body)});
+    const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch(e){d=t}
+    return r.ok?{data:d,error:null,status:r.status}:{data:null,error:{message:(d&&(d.message||d.msg||d.error_description||d.error))||('HTTP '+r.status)},status:r.status}};
+  const authRes=r=>r.error?{data:{session:null},error:r.error}:{data:{session:keep(r.data)},error:null};
+  const auth={async getSession(){if(ses&&ses.expires_at-60<Date.now()/1000){const r=await req('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:ses.refresh_token},headers:{Authorization:'Bearer '+key}});if(r.error)keep(null);else keep(r.data)}return{data:{session:ses}}},
+    async signInAnonymously(){return authRes(await req('/auth/v1/signup',{method:'POST',body:{data:{}},headers:{Authorization:'Bearer '+key}}))},
+    async verifyOtp(o){return authRes(await req('/auth/v1/verify',{method:'POST',body:o,headers:{Authorization:'Bearer '+key}}))}};
+  function from(t){const q=[];let method='GET',body,one=0,maybe=0,prefer=[];
+    const b={select(c){q.push('select='+encodeURIComponent(c||'*'));if(method!=='GET')prefer.push('return=representation');return b},
+      eq(c,v){q.push(c+'=eq.'+encodeURIComponent(v));return b},neq(c,v){q.push(c+'=neq.'+encodeURIComponent(v));return b},
+      gte(c,v){q.push(c+'=gte.'+v);return b},lte(c,v){q.push(c+'=lte.'+v);return b},
+      in(c,a){q.push(c+'=in.('+a.map(encodeURIComponent).join(',')+')');return b},
+      order(c,o){const x=c+'.'+(o&&o.ascending===false?'desc':'asc');const i=q.findIndex(s=>s.startsWith('order='));if(i>=0)q[i]+=','+x;else q.push('order='+x);return b},
+      limit(n){q.push('limit='+n);return b},single(){one=1;return b},maybeSingle(){maybe=1;return b},
+      insert(r){method='POST';body=r;return b},update(r){method='PATCH';body=r;return b},
+      upsert(r){method='POST';body=r;prefer.push('resolution=merge-duplicates');return b},
+      then(res,rej){const h={};if(prefer.length)h.Prefer=prefer.join(',');
+        return req('/rest/v1/'+t+(q.length?'?'+q.join('&'):''),{method,body,headers:h}).then(r=>{if(!r.error&&(one||maybe)){const a=r.data||[];if(!a.length&&one)return{data:null,error:{message:'not found'}};r.data=a[0]||null}return r}).then(res,rej)}};
+    return b}
+  return{auth,from,rpc:(f,a)=>req('/rest/v1/rpc/'+f,{method:'POST',body:a||{}})}}
+function tgApp(){const w=window.Telegram&&Telegram.WebApp;if(w&&w.initData)return w;
+  try{const h=new URLSearchParams(location.hash.slice(1)),d=h.get('tgWebAppData');if(!d)return null;const p=new URLSearchParams(d);
+    return{initData:d,initDataUnsafe:{user:JSON.parse(p.get('user')||'null'),start_param:p.get('start_param')},ready(){tgPost('web_app_ready')},expand(){tgPost('web_app_expand')}}}catch(e){return null}}
+function tgPost(ev){try{if(window.TelegramWebviewProxy)TelegramWebviewProxy.postEvent(ev,'');else if(window.external&&window.external.notify)window.external.notify(JSON.stringify({eventType:ev,eventData:''}));else window.parent.postMessage(JSON.stringify({eventType:ev,eventData:''}),'*')}catch(e){}}
+const TGW=tgApp();
 const NET={on:false,sb:null,uid:null,code:null,ref:null,top:[],students:[],hits:[],err:''};
 let netT=null;
 function netPub(){const e=eff();return{eq:S.eq,look:S.look,style:S.style,home:S.home,job:job().n,ph:S.ph,st:{str:S.str,agi:S.agi,end:S.end,chr:S.chr}}}
@@ -424,8 +451,7 @@ async function netPush(){if(!NET.on)return;const sb=NET.sb,now=new Date().toISOS
 function netSave(){if(!NET.on)return;clearTimeout(netT);netT=setTimeout(netPush,3000)}
 async function netInit(){
   if(TGW){try{TGW.ready();TGW.expand()}catch(e){}}
-  if(!window.supabase){NET.err='немає звʼязку';return}
-  try{const sb=NET.sb=supabase.createClient(SB_URL,SB_KEY);
+  try{const sb=NET.sb=sbClient(SB_URL,SB_KEY);
     let {data:{session}}=await sb.auth.getSession();
     if(TGW&&TGW.initData){try{const r=await fetch(SB_URL+'/functions/v1/tg-auth',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+SB_KEY},body:JSON.stringify({initData:TGW.initData})}).then(x=>x.json());
       if(r.token_hash&&(!session||session.user.id!==r.uid)){const v=await sb.auth.verifyOtp({token_hash:r.token_hash,type:'email'});if(!v.error)session=v.data.session}
