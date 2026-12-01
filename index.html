@@ -427,6 +427,9 @@ async function netInit(){
   if(!window.supabase){NET.err='немає звʼязку';return}
   try{const sb=NET.sb=supabase.createClient(SB_URL,SB_KEY);
     let {data:{session}}=await sb.auth.getSession();
+    if(TGW&&TGW.initData){try{const r=await fetch(SB_URL+'/functions/v1/tg-auth',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+SB_KEY},body:JSON.stringify({initData:TGW.initData})}).then(x=>x.json());
+      if(r.token_hash&&(!session||session.user.id!==r.uid)){const v=await sb.auth.verifyOtp({token_hash:r.token_hash,type:'email'});if(!v.error)session=v.data.session}
+      else if(r.error)console.warn('tg-auth',r.error)}catch(e){console.warn('tg-auth',e)}}
     if(!session){const r=await sb.auth.signInAnonymously();if(r.error)throw r.error;session=r.data.session}
     NET.uid=session.user.id;
     const sv=await sb.from('saves').select('data').eq('id',NET.uid).maybeSingle();
