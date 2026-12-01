@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Район — прототип</title>
+<title>Район</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Neucha&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -45,9 +47,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .tip{margin-top:10px;font-size:14px;background:var(--card2);border:2px dashed var(--line);border-radius:12px;padding:10px 12px}
 /* dock */
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:6;background:linear-gradient(#f4efe6,#e2dacb);border-top:2px solid #b8a68c;padding:6px max(6px,calc((100% - 640px)/2)) calc(6px + env(safe-area-inset-bottom))}
-.dock div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.dock div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
 .dock button{min-height:64px;padding:2px;border:0;background:transparent;color:#2a1d12;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;position:relative}
-.dock svg{width:34px;height:34px}
+.dock svg{width:30px;height:30px}
 .dock em{position:absolute;top:2px;right:8px;background:var(--brick);color:#fff;font-style:normal;font-size:10px;border-radius:9px;padding:0 5px}
 /* windows */
 .ov{position:fixed;inset:0;z-index:20;background:rgba(25,15,8,.55);display:flex;align-items:center;justify-content:center;padding:10px}
@@ -292,7 +294,7 @@ const def=()=>({name:'Новачок',lvl:1,xp:0,pts:3,coins:120,gems:0,str:3,ag
   ph:{start:'Шо, є шо?',win:'Своїм передай, як було.',lose:'Ще побачимось.'}});
 let S;try{S=JSON.parse(localStorage.getItem('rayon6'))}catch(e){}
 if(!S||!S.quick)S=def();
-const save=()=>{try{localStorage.setItem('rayon6',JSON.stringify(S))}catch(e){}};
+const save=()=>{S.ts=Date.now();try{localStorage.setItem('rayon6',JSON.stringify(S))}catch(e){}netSave()};
 const sk=id=>(S.skills&&S.skills[id])||0;
 const need=l=>l*50;
 const bonusTxt=b=>Object.entries(b).map(([k,v])=>['xp','dodge','crit'].includes(k)?'+'+v+BN[k]:'+'+v+' '+BN[k]).join(', ')||'без бонусів';
@@ -404,9 +406,75 @@ function skIcon(s){seed=s.id.length*97;const I={
   luck:()=>blob(14,14,6,'#8fe0a0',7,.6)+blob(26,14,6,'#8fe0a0',7,.6)+blob(14,26,6,'#8fe0a0',7,.6)+blob(26,26,6,'#8fe0a0',7,.6)};
   return `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="${s.c}"/>${I[s.id]()}</svg>`}
 const ava=(eq,look,sd)=>`<svg viewBox="-20 20 48 48" aria-hidden="true">${fighter(vis(eq,look||{}),0,false,'a',sd||7,true)}</svg>`;
-const DOCK=[['bag','Рюкзак','M10 14h20l2 22H8z M14 14a6 6 0 0 1 12 0'],['prof','Профіль','M20 8a7 7 0 1 1 0 14a7 7 0 1 1 0-14z M7 36c2-9 24-9 26 0z'],['fight','Бій','M8 22l6-12 4 8 4-10 4 10 6-6-2 20H12z'],['shop','Ринок','M6 14h28l-3 20H9z M12 14l3-8h10l3 8'],['work','Робота','M6 14h28v20H6z M15 14v-5h10v5'],['room','Хата','M6 20L20 8l14 12v14H6z M16 34v-8h8v8']];
+const DOCK=[['bag','Рюкзак','M10 14h20l2 22H8z M14 14a6 6 0 0 1 12 0'],['prof','Профіль','M20 8a7 7 0 1 1 0 14a7 7 0 1 1 0-14z M7 36c2-9 24-9 26 0z'],['fight','Бій','M8 22l6-12 4 8 4-10 4 10 6-6-2 20H12z'],['shop','Ринок','M6 14h28l-3 20H9z M12 14l3-8h10l3 8'],['work','Робота','M6 14h28v20H6z M15 14v-5h10v5'],['room','Хата','M6 20L20 8l14 12v14H6z M16 34v-8h8v8'],['top','Район','M8 34V20h7v14z M17 34V10h7v24z M26 34V16h7v18z']];
 
 /* HUD і головний екран */
+
+/* ===== Сервер (Supabase) ===== */
+const SB_URL='https://flzlywelqwoxueasfpfc.supabase.co',SB_KEY='sb_publishable_bMzir6Sg6yUMQ9dP00Tiqg_HRB724dr';
+const TGW=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;
+const NET={on:false,sb:null,uid:null,code:null,ref:null,top:[],students:[],hits:[],err:''};
+let netT=null;
+function netPub(){const e=eff();return{eq:S.eq,look:S.look,style:S.style,home:S.home,job:job().n,ph:S.ph,st:{str:S.str,agi:S.agi,end:S.end,chr:S.chr}}}
+async function netPush(){if(!NET.on)return;const sb=NET.sb,now=new Date().toISOString(),nm=(S.name||'Новачок').padEnd(2,'.').slice(0,24);
+  const a=await sb.from('saves').upsert({id:NET.uid,data:S,updated_at:now});
+  const b=await sb.from('players').upsert({id:NET.uid,name:nm,lvl:S.lvl,pub:netPub(),updated_at:now});
+  if(a.error||b.error){NET.err=(a.error||b.error).message;console.warn(NET.err)}else NET.err=''}
+function netSave(){if(!NET.on)return;clearTimeout(netT);netT=setTimeout(netPush,3000)}
+async function netInit(){
+  if(TGW){try{TGW.ready();TGW.expand()}catch(e){}}
+  if(!window.supabase){NET.err='немає звʼязку';return}
+  try{const sb=NET.sb=supabase.createClient(SB_URL,SB_KEY);
+    let {data:{session}}=await sb.auth.getSession();
+    if(!session){const r=await sb.auth.signInAnonymously();if(r.error)throw r.error;session=r.data.session}
+    NET.uid=session.user.id;
+    const sv=await sb.from('saves').select('data').eq('id',NET.uid).maybeSingle();
+    if(sv.error)throw sv.error;
+    if(sv.data&&sv.data.data&&(sv.data.data.ts||0)>(S.ts||0)){S=Object.assign(def(),sv.data.data);try{localStorage.setItem('rayon6',JSON.stringify(S))}catch(e){}}
+    const tu=TGW&&TGW.initDataUnsafe&&TGW.initDataUnsafe.user;
+    if(tu&&S.name==='Новачок'&&tu.first_name)S.name=tu.first_name.slice(0,18);
+    NET.on=true;await netPush();
+    const me=await sb.from('players').select('ref_code,referrer').eq('id',NET.uid).single();
+    if(me.data){NET.code=me.data.ref_code;NET.ref=me.data.referrer}
+    const rc=new URLSearchParams(location.search).get('ref')||(TGW&&TGW.initDataUnsafe&&TGW.initDataUnsafe.start_param);
+    if(rc&&!NET.ref){const r=await sb.rpc('set_referrer',{code:rc});if(r.data==='ok'){NET.ref=1;toast('Ти тепер учень гравця!')}}
+    await netRivals();hud();home();
+  }catch(e){NET.on=false;NET.err=e.message||String(e);console.warn('offline',e)}}
+async function netRivals(){if(!NET.on)return;
+  const r=await NET.sb.from('players').select('id,name,lvl,wins,losses,pub').neq('id',NET.uid).gte('lvl',Math.max(1,S.lvl-3)).lte('lvl',S.lvl+5).order('updated_at',{ascending:false}).limit(8);
+  if(r.error||!r.data)return;
+  const bots=S.friends.filter(f=>!f.real).slice(0,Math.max(0,8-r.data.length));
+  const real=r.data.map(p=>{const u=p.pub||{};let h=0;for(const c of p.id)h=(h*31+c.charCodeAt(0))%997;
+    return{id:p.id,real:1,n:p.name,lvl:p.lvl,o:p.lvl-S.lvl,eq:Object.assign(blankEq(),u.eq||{}),sd:h,w:p.wins,l:p.losses,st:u.st||{str:3,agi:3,end:3,chr:3},
+      style:u.style||{wall:'w1',floor:'f1',view:'v1',light:'l1',decor:'none'},home:u.home||[],job:u.job||'Гравець'}});
+  S.friends=real.concat(bots)}
+async function netFight(pid,win){if(!NET.on)return;const r=await NET.sb.from('fights').insert({attacker:NET.uid,defender:pid,attacker_won:!!win});if(r.error)toast(r.error.message)}
+async function netTop(){if(!NET.on)return;const sb=NET.sb;
+  const [t,s,h]=await Promise.all([
+    sb.from('players').select('id,name,lvl,wins').order('lvl',{ascending:false}).order('wins',{ascending:false}).limit(20),
+    sb.from('players').select('name,lvl').eq('referrer',NET.uid).order('lvl',{ascending:false}).limit(50),
+    sb.from('fights').select('attacker,attacker_won,created_at').eq('defender',NET.uid).order('created_at',{ascending:false}).limit(10)]);
+  NET.top=t.data||[];NET.students=s.data||[];NET.hits=h.data||[];
+  const ids=[...new Set(NET.hits.map(x=>x.attacker))];
+  if(ids.length){const n=await sb.from('players').select('id,name').in('id',ids);const m={};(n.data||[]).forEach(p=>m[p.id]=p.name);NET.hits.forEach(x=>x.n=m[x.attacker]||'Хтось')}}
+function refLink(){return location.origin+location.pathname+'?ref='+(NET.code||'')}
+let topLoaded=0;
+function wTop(){
+  if(!NET.on){$('wb').innerHTML=`<p class="hint" style="text-align:center">Немає звʼязку із сервером — гра зберігається тільки на цьому пристрої.<br><small>${esc(NET.err||'')}</small></p>`;return}
+  if(!topLoaded){topLoaded=1;$('wb').innerHTML='<p class="hint" style="text-align:center">Завантаження…</p>';netTop().then(()=>{topLoaded=2;render()});return}
+  if(topLoaded===1)return;topLoaded=0;
+  const row=(i,n,a,b,me)=>`<div style="display:flex;gap:8px;padding:4px 6px;border-bottom:1px dashed #c9a877;${me?'background:#f3d9a0;font-weight:700':''}"><span style="width:22px">${i}</span><span style="flex:1">${esc(n)}</span><span>${a}</span><span style="width:54px;text-align:right">${b}</span></div>`;
+  $('wb').innerHTML=`<h4 style="margin:4px 0">Топ району</h4>
+  ${NET.top.map((p,i)=>row(i+1,p.name,'рів. '+p.lvl,p.wins+' пер.',p.id===NET.uid)).join('')||'<p class="hint">Поки порожньо</p>'}
+  <h4 style="margin:14px 0 4px">Хто на мене нападав</h4>
+  ${NET.hits.map(x=>`<div class="hint" style="margin:2px 0">${esc(x.n)} — ${x.attacker_won?'<b class="foe">переміг тебе</b>':'<b class="me">отримав по шиї</b>'}</div>`).join('')||'<p class="hint">Ніхто не наважився</p>'}
+  <h4 style="margin:14px 0 4px">Мої учні (${NET.students.length})</h4>
+  ${NET.students.map(p=>`<div class="hint" style="margin:2px 0">${esc(p.name)} · рів. ${p.lvl}</div>`).join('')||'<p class="hint">Поки нікого. Поклич друзів за посиланням:</p>'}
+  <p class="hint">Твій код: <b>${esc(NET.code||'—')}</b></p>
+  <button class="go" data-copyref>Скопіювати посилання</button>
+  ${NET.ref?'':`<p class="hint" style="margin-top:10px">Маєш код наставника?</p><div style="display:flex;gap:6px"><input id="refin" maxlength="8" style="flex:1"><button class="go" data-refgo>Ок</button></div>`}
+  <button class="go" style="margin-top:12px" data-rivals>Знайти живих суперників</button>`}
+
 let tt;function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),2200)}
 function tick(){const now=Date.now(),cap=ecap();
   if(S.en<cap){const g=Math.floor((now-S.et)/EREG);if(g>0){S.en=Math.min(cap,S.en+g);S.et+=g*EREG}}else S.et=now;
@@ -429,9 +497,9 @@ function home(){$('homeSvg').innerHTML=room({style:S.style,home:S.home,eq:S.eq,l
 let cur=null,arg=null,bagPage=0,sel=null,shopCat='hat',tryOn=null,styCat='wall';
 function open(n,a){cur=n;arg=a;sel=null;tryOn=null;$('ov').hidden=false;render();$('wb').scrollTop=0}
 function close(){if(F){toast('Під час бою втекти не вийде');return}cur=null;$('ov').hidden=true;home();hud()}
-const T={bag:'Рюкзак',prof:'Профіль',fight:'Бій',shop:'Ринок',work:'Робота',room:'Моя хата',visit:'В гостях'};
+const T={top:'Район',bag:'Рюкзак',prof:'Профіль',fight:'Бій',shop:'Ринок',work:'Робота',room:'Моя хата',visit:'В гостях'};
 function render(){if(!cur)return;$('wt').textContent=cur==='prof'&&arg!=null?esc(S.friends[arg].n):cur==='visit'?'В гостях: '+S.friends[arg].n:T[cur];
-  $('wx').disabled=!!F;({bag:wBag,prof:wProf,fight:wFight,shop:wShop,work:wWork,room:wRoom,visit:wVisit})[cur]()}
+  $('wx').disabled=!!F;({top:wTop,bag:wBag,prof:wProf,fight:wFight,shop:wShop,work:wWork,room:wRoom,visit:wVisit})[cur]()}
 function slotBtn(s){const i=item(S.eq[s]);return `<button class="sl${i?' f':''}" data-sel="${i?i.id:''}" data-slot="${s}" aria-label="${SLOTS[s]}">${i?itemIcon(i)+esc(i.n):`<em>${SLOTS[s]}</em>`}</button>`}
 function wBag(){const worn=Object.values(S.eq);
   const inv=S.own.filter(id=>!worn.includes(id)).map(id=>({k:'it',i:item(id)})).concat(CONS.filter(c=>S.bag[c.id]>0).map(c=>({k:'c',i:c})));
@@ -456,8 +524,8 @@ function tip(){const el=$('tipArea');if(!el)return;if(!sel){el.innerHTML='';retu
   <div class="acts">${worn?`<button data-off="${i.s}">Зняти</button>`:`<button data-on="${i.id}" ${low?'disabled':''}>${low?'Рівень замалий':'Вдягнути'}</button>`}<button data-close>Закрити</button></div></div>`}
 function wProf(){const fr=arg!=null?S.friends[arg]:null;
   if(fr){const lvl=Math.max(1,S.lvl+fr.o),b=bonus(fr.eq),tot=fr.w+fr.l;
-    $('wb').innerHTML=`<div class="prof">${ava(fr.eq,{},fr.sd)}<div><h4>${esc(fr.n)}</h4><div class="hint" style="margin:0">Рівень ${lvl} · ${esc(fr.job)}</div></div></div>
-    <div class="facts"><span>Боїв</span><b>${tot}</b><span>Перемог</span><b>${fr.w} (${Math.round(fr.w/tot*100)}%)</b><span>Бонуси шмоток</span><b>${bonusTxt({str:b.str,agi:b.agi,end:b.end,chr:b.chr})}</b></div>
+    $('wb').innerHTML=`<div class="prof">${ava(fr.eq,{},fr.sd)}<div><h4>${esc(fr.n)}</h4><div class="hint" style="margin:0">Рівень ${lvl} · ${esc(fr.job)}${fr.real?' · <b style="color:#2f7d32">живий гравець</b>':''}</div></div></div>
+    <div class="facts"><span>Боїв</span><b>${tot}</b><span>Перемог</span><b>${fr.w} (${Math.round(fr.w/(tot||1)*100)}%)</b><span>Бонуси шмоток</span><b>${bonusTxt({str:b.str,agi:b.agi,end:b.end,chr:b.chr})}</b></div>
     <div class="scene" style="margin-top:10px"><svg viewBox="0 0 400 230">${yard()}${fighter(fr.eq,200,true,'pf',fr.sd)}</svg></div>
     <div class="three" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px"><button class="go" data-fightf="${arg}">Подратися</button><button data-visit="${arg}" style="font:400 22px Neucha,cursive">В гості</button></div>
     <p class="hint">Бій із сусідом коштує 1 енергію. У справжній грі тут будуть живі гравці.</p>`;return}
@@ -560,7 +628,8 @@ function taunt(av,name,txt){const a=$('arena');if(!a)return;const d=document.cre
 function ko(id,dir){const g=$(id);if(!g)return;const r=dir>0?82:-82;g.style.transformOrigin=id==='fMe'?'120px 205px':'280px 205px';g.style.transform=`rotate(${r}deg) translateY(-6px)`}
 function banner(win){const a=$('arena');if(!a)return;const d=document.createElement('div');d.className='ban'+(win?'':' lose');d.textContent=win?'ПЕРЕМОГА!':'ПОРАЗКА';a.appendChild(d);requestAnimationFrame(()=>d.classList.add('on'))}
 function log(h){LOG.unshift(h);LOG.length=Math.min(LOG.length,10);const ul=$('log');if(ul){ul.insertAdjacentHTML('afterbegin','<li>'+h+'</li>');while(ul.children.length>10)ul.lastChild.remove()}}
-function makeFoe(fr){const lvl=fr?Math.max(1,S.lvl+fr.o):Math.max(1,S.lvl+DIST[dist].o);
+function makeFoe(fr){if(fr&&fr.st){const f={name:fr.n,lvl:fr.lvl,...fr.st,eq:fr.eq,sd:fr.sd,pid:fr.id};const b=bonus(f.eq);['str','agi','end','chr'].forEach(x=>f[x]+=b[x]);f.dodge=b.dodge;f.crit=b.crit;f.hp=40+f.end*10+b.hp;f.max=f.hp;return f}
+  const lvl=fr?Math.max(1,S.lvl+fr.o):Math.max(1,S.lvl+DIST[dist].o);
   const f={name:fr?fr.n:pick(FOES),lvl,str:1,agi:1,end:1,chr:1,eq:fr?fr.eq:gear(lvl),sd:fr?fr.sd:rnd(2,999)};
   let p=8+(lvl-1)*3;const k=['str','agi','end','chr'];while(p-->0)f[pick(k)]++;
   const b=bonus(f.eq);k.forEach(x=>f[x]+=b[x]);f.dodge=b.dodge;f.crit=b.crit;f.hp=40+f.end*10+b.hp;f.max=f.hp;return f}
@@ -622,6 +691,7 @@ function end(win){const f=F.foe,xb=1+eff().xp/100;
     say('me',S.ph.win);setTimeout(()=>say('foe',pick(FOE_PH.lose)),600);log(`<b class="me">Перемога!</b> +${xp} досвіду, +${c} монет.`)}
   else{const xp=Math.round((8+f.lvl*3)*xb);S.xp+=xp;S.l++;S.streak=0;
     say('me',S.ph.lose);setTimeout(()=>say('foe',pick(FOE_PH.win)),600);log(`<b class="foe">Поразка.</b> Але +${xp} досвіду.`)}
+  if(f.pid)netFight(f.pid,win);
   while(S.xp>=need(S.lvl)){S.xp-=need(S.lvl);S.lvl++;S.pts+=3;log(`<b>Новий рівень ${S.lvl}!</b> +3 очки в «Профілі».`)}
   save();const s=$('strike');if(s)s.disabled=true;
   setTimeout(()=>{ko(win?'fFoe':'fMe',win?1:-1);banner(win)},350);
@@ -654,6 +724,9 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-try
     if(d.cheat!==undefined){S.coins+=1000;S.gems+=100;S.lvl+=5;S.pts+=15;save();hud();render();toast('Тест: +1000 монет, +100 💎, +5 рівнів');return}
     if(d.reset!==undefined){if(t.dataset.c){const fr=S.friends;S=def();S.friends=fr;F=null;LOG=[];save();close();hud();home()}else{t.dataset.c=1;t.textContent='Точно? Натисни ще раз'}return}
     if(d.fightf!==undefined){find(S.friends[+d.fightf]);return}
+    if(d.copyref!==undefined){const l=refLink();(navigator.clipboard?navigator.clipboard.writeText(l):Promise.reject()).then(()=>toast('Посилання скопійовано'),()=>prompt('Скопіюй посилання',l));return}
+    if(d.refgo!==undefined){const v=($('refin').value||'').trim();if(!v)return;NET.sb.rpc('set_referrer',{code:v}).then(r=>{toast({ok:'Тепер ти учень!',self:'Це твій власний код',already:'Наставник уже є',not_found:'Код не знайдено'}[r.data]||'Помилка');netTop().then(render)});return}
+    if(d.rivals!==undefined){netRivals().then(()=>{toast('Нові сусіди');hud();home();render()});return}
     if(d.visit!==undefined){open('visit',+d.visit);return}}
   if(cur==='visit'&&d.back!==undefined){open('prof',+d.back);return}
   if(cur==='fight'){
@@ -676,7 +749,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-try
 });
 $('ov').addEventListener('click',e=>{if(e.target===$('ov'))close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)close()});
-hud();home();setInterval(tick,1000);
+hud();home();setInterval(tick,1000);netInit();
 }
 </script>
 </body>
