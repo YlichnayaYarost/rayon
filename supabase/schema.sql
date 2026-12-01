@@ -93,3 +93,10 @@ begin
 end $$;
 revoke all on function public.set_referrer(text) from public, anon;
 grant execute on function public.set_referrer(text) to authenticated;
+
+-- права доступу (у нових проєктах Supabase їх треба видавати явно; RLS вище все одно обмежує рядки)
+grant usage on schema public to authenticated;
+grant select on public.players to authenticated;
+grant select, insert, update on public.saves to authenticated;
+grant select, insert on public.fights to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
