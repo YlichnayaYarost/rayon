@@ -418,7 +418,8 @@ let netT=null;
 function netPub(){const e=eff();return{eq:S.eq,look:S.look,style:S.style,home:S.home,job:job().n,ph:S.ph,st:{str:S.str,agi:S.agi,end:S.end,chr:S.chr}}}
 async function netPush(){if(!NET.on)return;const sb=NET.sb,now=new Date().toISOString(),nm=(S.name||'Новачок').padEnd(2,'.').slice(0,24);
   const a=await sb.from('saves').upsert({id:NET.uid,data:S,updated_at:now});
-  const b=await sb.from('players').upsert({id:NET.uid,name:nm,lvl:S.lvl,pub:netPub(),updated_at:now});
+  const row={name:nm,lvl:S.lvl,pub:netPub(),updated_at:now};let b=await sb.from('players').update(row).eq('id',NET.uid).select('id');
+  if(!b.error&&!(b.data||[]).length)b=await sb.from('players').insert({id:NET.uid,...row});
   if(a.error||b.error){NET.err=(a.error||b.error).message;console.warn(NET.err)}else NET.err=''}
 function netSave(){if(!NET.on)return;clearTimeout(netT);netT=setTimeout(netPush,3000)}
 async function netInit(){
